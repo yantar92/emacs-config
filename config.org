@@ -9369,6 +9369,11 @@ the oh-my-pi block includes them with =:noweb=.
   workflow instruction to the default coding-agent prompt.
 - =AGENTS.md= imports the static and current user profiles with the
   =@path= syntax, so they stay in sync with the gptel prompt.
+- =skills/programming/SKILL.md= and =skills/python/SKILL.md= expose the
+  coding workflows as user-level skills. The named workflow blocks under
+  General programming and Python coding are shared with gptel; the
+  oh-my-pi blocks add discovery metadata and native skill references.
+  Tangle this file to regenerate them.
 
 oh-my-pi does not evaluate Elisp, so the gptel-only dynamic pieces
 (current clock task, relevant Emacs buffers, model self-assessment) are
@@ -9461,6 +9466,38 @@ yant/gptel-user-profile-file and yant/gptel-user-profile-current-file.
 
 @~/PersonalDocuments/llm-user-card-current.org
 #+end_src
+
+**** oh-my-pi skills
+
+#+begin_src org :tangle ~/.omp/agent/skills/programming/SKILL.md :mkdirp yes :comments no :noweb yes
+---
+name: programming
+description: Use when discussing, writing, reviewing, optimizing, or refactoring code. For Python, also load the python skill.
+---
+
+In oh-my-pi, use the confirmation gates below for explicit stepwise
+pair programming. Otherwise, use `ask` only for decisions the user
+needs to make. When editing files, follow oh-my-pi's normal workflow
+and report the edits rather than pasting them into chat. Use oh-my-pi's
+diagram formats.
+
+For Python, read `skill://python` unless it is already loaded.
+
+<<workflow-programming>>
+#+end_src
+
+#+begin_src org :tangle ~/.omp/agent/skills/python/SKILL.md :mkdirp yes :comments no :noweb yes
+---
+name: python
+description: Use when writing or reviewing Python code, including IMDgroup projects. Extends the programming skill.
+---
+
+Read `skill://programming` unless it is already loaded.
+
+<<workflow-python>>
+#+end_src
+
+
 
 *** Prevent Org headings in responses
 
@@ -10915,7 +10952,6 @@ certain LLM logic when conditions are met.
        gptel-tools))
 #+end_src
 
-
 #+name: workflow-programming
 #+begin_src org
   Identity
@@ -11005,8 +11041,8 @@ certain LLM logic when conditions are met.
   systems, and library preferences, consult the relevant language
   skill:
 
-  - Python: invoke python_skill
-  - Emacs Lisp: invoke elisp_skill
+  - Python: use the Python skill.
+  - Emacs Lisp: use the Emacs Lisp skill when available.
 
   Each language skill extends the workflow and design principles
   defined here with language-specific constraints.
@@ -11163,9 +11199,9 @@ certain LLM logic when conditions are met.
 
 #+name: workflow-python
 #+begin_src org
-  This extends the general =programming_skill=. Follow its workflow
-  and design principles; the rules below are additional constraints
-  for Python code.
+  This extends the general programming skill. Follow its workflow and
+  design principles; the rules below are additional constraints for
+  Python code.
 
   ,* Python code style -- IMDgroup projects
 
