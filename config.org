@@ -10999,6 +10999,23 @@ certain LLM logic when conditions are met.
     self-documenting in context (e.g., 0, 1, -1 as sentinels or
     standard mathematical constants).
 
+  Checks and contracts
+  - Before adding a defensive check, identify what can violate the
+    condition. Prefer contracts the project's compiler or type checker
+    can enforce. Do not repeat a guarantee at runtime where it already
+    holds. An annotation alone is not a guarantee across unchecked code.
+  - Validate and normalize unchecked input at the boundary that needs the
+    guarantee. Pass the resulting value to the core logic so callers do
+    not have to remember a separate validation step.
+  - Keep domain decisions visible where they affect the operation. If
+    correctness depends on changing state, enforce the condition at the
+    operation; an earlier check may no longer hold.
+  - Extract substantial checking mechanics into a named private helper
+    when it makes the caller easier to read. Prefer the same file, below
+    the main logic when that fits local conventions. Use a separate module
+    only when it owns a coherent responsibility, such as parsing a format.
+    Leave a short, clear check inline rather than extracting it by default.
+
   Landscape assessment
   Before making changes, evaluate the impact on adjacent systems.
   Changes in one place must not break logic elsewhere.
@@ -11341,7 +11358,16 @@ certain LLM logic when conditions are met.
   ,#+end_src
 
   - Prefer =Literal['a', 'b']= for parameters with a fixed set of string values.
-  - =typing.cast()= must be preceded by =assert isinstance(...)= or equivalent. Never use =cast()= to suppress type errors without a runtime check.
+  - Rely on contracts covered by the project's type checker (e.g. Pyright)
+    instead of repeating them with =isinstance= or =assert=. Annotations,
+    including =Literal=, do not validate runtime values. Check inputs from
+    files, untyped callers, or =Any= where they enter code that relies on
+    their type. Check required value constraints that the type does not
+    express, such as a nonnegative =int=.
+  - Fix annotations, stubs, or data flow before adding a runtime guard
+    just to satisfy the checker. Use =typing.cast()= only when the claimed
+    type is already established but the checker cannot infer it. A cast
+    does not validate data.
 
   ,** Docstrings (Google style)
 
@@ -11384,23 +11410,21 @@ certain LLM logic when conditions are met.
 
   ,** Assertions
 
-  Use =assert= for internal invariants that must never be violated. Use =raise ValueError(...)= for input validation.
+  Use =assert= to diagnose internal invariant violations not already
+  covered by static checking. Assertions are removed under =python -O=;
+  use an explicit exception for any check that must run in production.
 
   WRONG:
   ,#+begin_src python
-  assert os.path.exists(path), 'path must exist'
-  assert b != 0  # fails silently with python -O
+  assert retries >= 0  # user input; skipped under python -O
   ,#+end_src
 
   CORRECT:
   ,#+begin_src python
-  assert len(structs) > 0   # internal invariant
-  assert incar is not None  # internal invariant
+  assert len(structs) == len(energies)  # internal invariant
 
-  if not os.path.exists(path):
-      raise FileNotFoundError(f'Path does not exist: {path}')
-  if b == 0:
-      raise ValueError('b must not be zero')
+  if retries < 0:
+      raise ValueError('retries must be nonnegative')
   ,#+end_src
 
   ,** Naming
@@ -11478,8 +11502,8 @@ certain LLM logic when conditions are met.
   - =# FIXME:= for known issues or upstream contributions pending (not =# TODO=).
   - =# pylint: disable=...= , =# pyright: ignore[...]= and =# type:
     ignore[...]= are *last resorts*. Prefer fixing the code --
-    restructure logic, add an =assert isinstance(...)= or runtime guard,
-    narrow types, or refactor to avoid the type mismatch. Only
+    correct annotations or stubs, narrow types, or restructure data flow.
+    Add a runtime guard only when the program needs the check. Only
     suppress when the type checker is provably wrong and no reasonable
     refactor avoids it.
   - Commented-out debug logging preserved for future debugging.
@@ -11506,7 +11530,11 @@ certain LLM logic when conditions are met.
 
   ,** LBYL (Look Before You Leap)
 
-  Check preconditions explicitly. Reserve =try/except= for I/O failures, parsing untrusted data, and operations where failure is inherently unpredictable -- not for control flow.
+  Use a direct guard when a precondition needs a runtime check and can
+  be checked reliably before the operation. Do not recheck facts already
+  covered by the type checker. Reserve =try/except= for I/O failures,
+  parsing untrusted data, and operations where failure is inherently
+  unpredictable -- not for control flow.
 
   WRONG:
   ,#+begin_src python
