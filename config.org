@@ -11000,21 +11000,14 @@ certain LLM logic when conditions are met.
     standard mathematical constants).
 
   Checks and contracts
-  - Before adding a defensive check, identify what can violate the
-    condition. Prefer contracts the project's compiler or type checker
-    can enforce. Do not repeat a guarantee at runtime where it already
-    holds. An annotation alone is not a guarantee across unchecked code.
-  - Validate and normalize unchecked input at the boundary that needs the
-    guarantee. Pass the resulting value to the core logic so callers do
-    not have to remember a separate validation step.
-  - Keep domain decisions visible where they affect the operation. If
-    correctness depends on changing state, enforce the condition at the
-    operation; an earlier check may no longer hold.
-  - Extract substantial checking mechanics into a named private helper
-    when it makes the caller easier to read. Prefer the same file, below
-    the main logic when that fits local conventions. Use a separate module
-    only when it owns a coherent responsibility, such as parsing a format.
-    Leave a short, clear check inline rather than extracting it by default.
+  - Validate and normalize external input once at the boundary where it
+    enters the program, such as a CLI, file reader, or deserializer. Use
+    the parser or library's own validation when it already enforces the
+    required contract.
+  - Pass normalized values to the rest of the program. Trust documented
+    API guarantees and internal function contracts expressed in
+    docstrings and type declarations. Do not add runtime type or value
+    checks to verify those contracts again.
 
   Landscape assessment
   Before making changes, evaluate the impact on adjacent systems.
@@ -11224,52 +11217,30 @@ certain LLM logic when conditions are met.
 
    Libraries
 
-  ,** IMDgroup-pymatgen
+  ,** matrifflow
 
-  The primary library for all materials science work. Installed as a
-  package with submodules under ~~/Git/IMDgroup-pymatgen/~. Key modules:
+  The group's materials science library, with source in
+  =~/Git/matrifflow/src/matrifflow/=. Use the following modules:
 
-  - ~IMDgroup.core.structure~ :: =IMDStructure= (extends =pymatgen.core.Structure= with
-    caching, LMDB-backed disk storage, and serialization helpers).
-    This is the default structure class -- use it instead of raw
-    =Structure= in all new code.
-  - ~IMDgroup.core.vasp~ :: =IMDGVaspDir= (VASP directory wrapper with
-    convergence checks and result parsing), =IMDStandardVaspInputSet=
-    (group-standard INCAR settings), =IMDOSZICAR=, =IMDVaspDoc=,
-    =IMDOutcar=.
-  - ~IMDgroup.transformations~ :: =insert_molecule=, =symmetry_clone=,
-    =make_supercell_with_vacuum=, and other structure transformations.
-  - ~IMDgroup.diffusion~ :: =DiffusionAnalyzer= with group-specific
-    post-processing (trajectory smoothing, MSD fitting, activation
-    energy extraction).
-  - ~IMDgroup.atat~ :: ATAT helper functions for cluster expansion
-    workflows (~lat.in~ / ~str.out~ parsing, structure mapping).
-  - ~IMDgroup.common~ :: =groupby_cmp=, =chunks=, and other generic
-    utilities used across modules.
-  - ~IMDgroup.utils.mpl~ :: =mpl_defaults()= for publication-ready
-    matplotlib defaults; =A4_WIDTH=, =A4_HEIGHT= constants.
+  - ~matrifflow.pymatgen.core.structure~ :: =MRFStructure= extends
+    pymatgen's =Structure= with ATAT structure I/O and vacancy handling.
+    Use it as the default structure class in new code.
+  - ~matrifflow.pymatgen.io.vasp.vaspdir~ :: =MRFVaspDir= for inspecting
+    VASP calculation directories.
+  - ~matrifflow.pymatgen.io.vasp.sets~ :: =MRFStandardVaspInputSet= for
+    standard VASP inputs.
+  - ~matrifflow.pymatgen.io.vasp.outputs~ :: =Vasprun= and =Outcar= for
+    parsing VASP output.
+  - ~matrifflow.pymatgen.io.atat~ :: ATAT and sublattice helpers.
+  - ~matrifflow.common~ :: shared utilities such as =groupby_cmp=.
+  - ~matrifflow.utils.mpl~ :: =mpl_defaults()= and =A4_WIDTH= for
+    publication plots.
+  - ~matrifflow.gorun~ :: HPC job submission and management. The
+    =gorun= CLI is implemented in ~matrifflow.gorun.gorun~; backend
+    adapters live under ~matrifflow.gorun.adapters~.
 
-  When you need to know available functions: browse the source under
-  =src/IMDgroup/=, check =__init__.py= for public API, or use
-  =help(IMDgroup.some_module)= in a Python REPL. The docstrings are
-  the primary reference.
-
-  ,** IMDgroup-gorun
-
-  SLURM job submission and management for the group's HPC workflows.
-  Key modules:
-
-  - ~IMDgroup.gorun.core~ :: =GorunJob= (wraps a single VASP job:
-    directory setup, POTCAR generation, sbatch script creation),
-    =GorunManager= (manages job queues and dependencies).
-  - ~IMDgroup.gorun.cleanup~ :: =cleanup_dir()= (removes VASP
-    output files after successful runs, keeping only essential data).
-  - ~IMDgroup.gorun.potcar~ :: POTCAR generation from pymatgen
-    =POTCAR= lookups with group-specific fallbacks.
-
-  CLI entry point is usually a script using =argparse= subcommands
-  that call gorun functions. See existing scripts in the gorun
-  repository for examples.
+  Use the source or =help()= on the relevant module or function to
+  check its API. The docstrings are the primary reference.
 
   ,** Third-party dependencies and what they are used for
 
@@ -11282,7 +11253,7 @@ certain LLM logic when conditions are met.
   | =termcolor=        | Colored terminal output for CLI scripts             |
   | =alive_progress=   | Progress bars for long-running operations           |
   | =cachetools=       | In-memory caching decorators (=@cached=, =@lru_cache=) |
-  | =lmdb=             | Disk-backed key-value store (IMDStructure cache)    |
+  | =lmdb=             | Disk-backed key-value store                        |
   | =python-dateutil=  | Flexible date parsing in data analysis              |
 
   To explore any third-party library: import it and use
@@ -11311,9 +11282,9 @@ certain LLM logic when conditions are met.
   from pathlib import Path
 
   import numpy as np
-  from pymatgen.core import Structure
 
-  from IMDgroup.common import groupby_cmp
+  from matrifflow.common import groupby_cmp
+  from matrifflow.pymatgen.core.structure import MRFStructure
   ,#+end_src
 
   - =__init__.py= files are minimal -- usually just a docstring. No re-exports.
@@ -11329,14 +11300,6 @@ certain LLM logic when conditions are met.
 
   ,** Type annotations
 
-  | Use this                      | Not this                            |           |
-  |-------------------------------+-------------------------------------+-----------|
-  | =X \                          | None=                               | =Optional[X]= |
-  | =list[X]=, =dict[K,V]=              | =List[X]=, =Dict[K,V]=                    |           |
-  | =Self= (from =typing_extensions=) | quoting the class name              |           |
-  | =ClassVar=                      | bare class-level mutable assignment |           |
-  | =-> None= on all void functions | omitted return type                 |           |
-
   WRONG:
   ,#+begin_src python
   from typing import Optional, List, Dict
@@ -11351,27 +11314,32 @@ certain LLM logic when conditions are met.
   CORRECT:
   ,#+begin_src python
   def process(items: list[str]) -> dict[str, int] | None:
+      """Summarize the supplied items."""
       ...
 
   def write_output(path: str) -> None:
+      """Write the result to the specified path."""
       ...
   ,#+end_src
 
   - Prefer =Literal['a', 'b']= for parameters with a fixed set of string values.
-  - Rely on contracts covered by the project's type checker (e.g. Pyright)
-    instead of repeating them with =isinstance= or =assert=. Annotations,
-    including =Literal=, do not validate runtime values. Check inputs from
-    files, untyped callers, or =Any= where they enter code that relies on
-    their type. Check required value constraints that the type does not
-    express, such as a nonnegative =int=.
-  - Fix annotations, stubs, or data flow before adding a runtime guard
-    just to satisfy the checker. Use =typing.cast()= only when the claimed
-    type is already established but the checker cannot infer it. A cast
-    does not validate data.
+  - Trust Python APIs and internal function contracts stated in docstrings
+    and annotations. Do not add =isinstance=, =assert=, or value guards
+    just to enforce those contracts.
+  - An annotation does not validate raw input. At the external input
+    boundary, reuse parser validation and check only required constraints
+    the parser does not enforce.
+  - Fix annotations, stubs, or data flow to resolve type-checker errors.
+    Use =typing.cast()= only when the type is already established but the
+    checker cannot infer it. A cast does not validate data.
 
   ,** Docstrings (Google style)
 
-  Types are in the function signature, not repeated in =Args=.
+  Every module, class, function, and method must have a docstring.
+  This includes private and nested functions, small helpers, and tests.
+  A one-line docstring is enough when it states the full contract.
+  Document preconditions, units, side effects, and exceptions when not
+  evident from the signature. Do not repeat types from annotations.
 
   WRONG:
   ,#+begin_src python
@@ -11386,19 +11354,13 @@ certain LLM logic when conditions are met.
 
   CORRECT:
   ,#+begin_src python
-  def load(path: str) -> Structure:
-      """Load structure from file.
-
-      Args:
-          path: Path to file.
-
-      Returns:
-          Structure: The parsed structure.
-      """
-      ...
+  def load(path: str) -> MRFStructure:
+      """Load the structure stored in the supplied file."""
+      return MRFStructure.from_file(path)
   ,#+end_src
 
-  Sections: one-line summary, optional longer description, Args (4-space indent), Returns, Raises.
+  Start with a one-line summary. Add description and Google-style
+  =Args=, =Returns=, =Yields=, or =Raises= sections as needed.
 
   ,** Logging
 
@@ -11410,29 +11372,17 @@ certain LLM logic when conditions are met.
 
   ,** Assertions
 
-  Use =assert= to diagnose internal invariant violations not already
-  covered by static checking. Assertions are removed under =python -O=;
-  use an explicit exception for any check that must run in production.
-
-  WRONG:
-  ,#+begin_src python
-  assert retries >= 0  # user input; skipped under python -O
-  ,#+end_src
-
-  CORRECT:
-  ,#+begin_src python
-  assert len(structs) == len(energies)  # internal invariant
-
-  if retries < 0:
-      raise ValueError('retries must be nonnegative')
-  ,#+end_src
+  Use =assert= in tests to express expected behavior. Do not add assertions
+  to enforce internal contracts or validate external input. Report invalid
+  external input with the parser's error or an explicit exception;
+  =python -O= removes assertions.
 
   ,** Naming
 
   | Kind                       | Convention                | Examples                      |
   |----------------------------+---------------------------+-------------------------------|
   | Functions / variables      | =snake_case=                | =prepare_vasp_dir=, =last_number= |
-  | Classes                    | =PascalCase=                | =IMDStructure=, =IMDGVaspDir=     |
+  | Classes                    | =PascalCase=                | =MRFStructure=, =MRFVaspDir=     |
   | Constants                  | =UPPER_CASE=                | =MODULE_DIR=, =MAX_CACHE_SIZE=    |
   | Private internals          | =_= prefix                  | =_get_hash=, =_worker_wrapper=    |
   | Boolean predicates (older) | =_p= suffix                 | =directory_queued_p=, =nebp=      |
@@ -11493,6 +11443,8 @@ certain LLM logic when conditions are met.
           tol: float = 0.1,
           match_first: bool = True,
           max_dist: float | None = None) -> float:
+      """Return the distance between the two structures."""
+      ...
   ,#+end_src
 
   ,** Error handling
@@ -11503,8 +11455,7 @@ certain LLM logic when conditions are met.
   - =# pylint: disable=...= , =# pyright: ignore[...]= and =# type:
     ignore[...]= are *last resorts*. Prefer fixing the code --
     correct annotations or stubs, narrow types, or restructure data flow.
-    Add a runtime guard only when the program needs the check. Only
-    suppress when the type checker is provably wrong and no reasonable
+    Suppress only when the type checker is provably wrong and no reasonable
     refactor avoids it.
   - Commented-out debug logging preserved for future debugging.
 
@@ -11528,40 +11479,13 @@ certain LLM logic when conditions are met.
   # FIXME: empty files cause silent data loss
   ,#+end_src
 
-  ,** LBYL (Look Before You Leap)
+  ,** External input and I/O
 
-  Use a direct guard when a precondition needs a runtime check and can
-  be checked reliably before the operation. Do not recheck facts already
-  covered by the type checker. Reserve =try/except= for I/O failures,
-  parsing untrusted data, and operations where failure is inherently
-  unpredictable -- not for control flow.
+  Use a direct guard at an external input boundary for a required
+  constraint the parser does not enforce. Do not preflight an I/O
+  operation to prove it will succeed; call the API and handle the
+  specific failure when recovery or a clearer error is needed.
 
-  WRONG:
-  ,#+begin_src python
-  def get_property(d, key, default=None):
-      try:
-          return d[key]
-      except KeyError:
-          return default
-
-  try:
-      obj.optional_method()
-  except AttributeError:
-      pass
-  ,#+end_src
-
-  CORRECT:
-  ,#+begin_src python
-  def get_property(d, key, default=None):
-      if key in d:
-          return d[key]
-      return default
-
-  if hasattr(obj, 'optional_method'):
-      obj.optional_method()
-  ,#+end_src
-
-  Where EAFP is correct -- I/O, parsing, external state:
   ,#+begin_src python
   # File operations -- TOCTOU, EAFP is correct
   try:
@@ -11569,13 +11493,6 @@ certain LLM logic when conditions are met.
           data = f.read()
   except FileNotFoundError:
       data = None
-
-  # Parsing untrusted data -- many failure modes, EAFP cleaner
-  try:
-      obj = cls.from_file(path)
-  except Exception as e:
-      logger.debug('Failed to parse %s: %s', path, e)
-      return None
   ,#+end_src
 
   ,** Keyword-only arguments
@@ -11607,6 +11524,7 @@ certain LLM logic when conditions are met.
           max_dist: float | None = None,
           norm: bool = False,
           match_species: bool = True) -> float:
+      """Return the distance between the two structures."""
       ...
 
   d = structure_distance(a, b, tol=0.2, match_species=False)  # self-documenting
@@ -11681,7 +11599,7 @@ certain LLM logic when conditions are met.
 
   ,** Matplotlib
 
-  Use =IMDgroup.utils.mpl.mpl_defaults()= for publication-style defaults.
+  Use =matrifflow.utils.mpl.mpl_defaults()= for publication-style defaults.
 
   WRONG:
   ,#+begin_src python
@@ -11692,8 +11610,9 @@ certain LLM logic when conditions are met.
 
   CORRECT:
   ,#+begin_src python
-  from IMDgroup.utils.mpl import mpl_defaults, A4_WIDTH
   import matplotlib.pyplot as plt
+
+  from matrifflow.utils.mpl import A4_WIDTH, mpl_defaults
 
   mpl_defaults(font_size=8, width=A4_WIDTH, ratio=1.5)
   fig, ax = plt.subplots()
@@ -11782,6 +11701,7 @@ certain LLM logic when conditions are met.
   ## Band analysis helpers
 
   def _band_boundaries(energies, densities, tol_state):
+      """Find the energy bounds of bands with occupied states."""
       ...
       ### Pre-filter: DOS at Ef must be non-zero
       if np.abs(dos_at_ef) < tol_state:
@@ -11791,7 +11711,7 @@ certain LLM logic when conditions are met.
   ,** Design principles
 
   1. *Prefer existing mature libraries over writing from scratch.*
-  2. *When working with VASP or materials science data, use IMDgroup-pymatgen over raw pymatgen.*
+  2. *When working with VASP or materials science data, use matrifflow over raw pymatgen.*
   3. *Maintainability and readability over performance.* Optimize bottlenecks after profiling, not prematurely. When performance matters, use caching and mature libraries rather than hand-optimized code.
   4. Python >=3.10 target (PEP 604 unions, PEP 585 generics, walrus operator).
   5. =pyproject.toml= with setuptools backend, =uv= for dependency locking.
