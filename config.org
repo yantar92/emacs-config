@@ -10999,6 +10999,11 @@ certain LLM logic when conditions are met.
     self-documenting in context (e.g., 0, 1, -1 as sentinels or
     standard mathematical constants).
 
+  - Order definitions from high-level behavior to implementation details.
+    Put entry points and the main workflow before the private helpers
+    they call, so readers can follow the workflow without reading each
+    helper first. Keep dependencies earlier when the language requires it.
+
   Checks and contracts
   - Validate and normalize external input once at the boundary where it
     enters the program, such as a CLI, file reader, or deserializer. Use
@@ -11668,6 +11673,11 @@ certain LLM logic when conditions are met.
 
   ,** Code organization
 
+  - In a script, define =main()= before its implementation helpers. In a
+    library module, put the primary public operations before their private
+    helpers. Keep definitions needed at definition time (e.g., base
+    classes, decorators, and defaults) before their use, and put the
+    =if __name__ == '__main__':= block after all definitions.
   - Declare variables close to where they are used, not at the top of a function.
   - Avoid large blocks of variable initialization separated from the logic that consumes them.
 
