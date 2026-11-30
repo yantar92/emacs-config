@@ -11247,6 +11247,9 @@ sys-process/parallel
 
 
 ** dust - a better du
+:PROPERTIES:
+:ID:       a11c90d9-48e7-4dd9-9098-3fedd886f330
+:END:
 
 The UI is actually useful to hunt for big files and folders.
 
@@ -12186,6 +12189,24 @@ def main() -> None:
 if __name__ == "__main__":
     main()
 #+end_src
+
+*** llama cpp
+:PROPERTIES:
+:ID:       a2fc50bb-09f8-4d44-bd7a-63fa387acb42
+:END:
+
+#+begin_src conf :tangle /sudo::/etc/portage/package.unmask/llama-cpp
+sci-ml/llama-cpp::gentoo-zh
+#+end_src
+
+#+begin_src conf :tangle /sudo::/etc/portage/package.accept_keywords/llama-cpp
+sci-ml/llama-cpp ~amd64
+#+end_src
+
+#+begin_src conf :tangle /sudo::/var/lib/portage/world
+sci-ml/llama-cpp
+#+end_src
+
 
 * Archived
 
