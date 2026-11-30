@@ -11277,7 +11277,7 @@ certain LLM logic when conditions are met.
   # ...
   # SOFTWARE.
 
-  """Module docstring. Must exist. Any length is fine."""
+  """Introduce the module before the reader looks at the implementation."""
 
   import logging
   logger = logging.getLogger(__name__)
@@ -11346,6 +11346,12 @@ certain LLM logic when conditions are met.
   Document preconditions, units, side effects, and exceptions when not
   evident from the signature. Do not repeat types from annotations.
 
+  Write the module docstring as an introduction, not as implementation
+  commentary. Explain what the module does, what it works on or produces,
+  and the main idea that makes its operations fit together. Put this
+  overview before algorithm details. Explain any details in terms the
+  introduction has already established.
+
   WRONG:
   ,#+begin_src python
   def load(path):
@@ -11360,12 +11366,18 @@ certain LLM logic when conditions are met.
   CORRECT:
   ,#+begin_src python
   def load(path: str) -> MRFStructure:
-      """Load the structure stored in the supplied file."""
+      """Load the structure stored at PATH."""
       return MRFStructure.from_file(path)
   ,#+end_src
 
   Start with a one-line summary. Add description and Google-style
   =Args=, =Returns=, =Yields=, or =Raises= sections as needed.
+  Document an argument's non-obvious contract under its =Args:= entry.
+  When referring to an argument in docstring prose, write its name in
+  uppercase, preserving underscores (e.g., =INITIAL_STRUCTURE=).
+  Keep its actual spelling in the signature and in =Args:= entry labels
+  (e.g., =initial_structure:=). Use ordinary prose when referring to the
+  domain object rather than to the argument itself.
 
   ,** Logging
 
@@ -11392,6 +11404,33 @@ certain LLM logic when conditions are met.
   | Private internals          | =_= prefix                  | =_get_hash=, =_worker_wrapper=    |
   | Boolean predicates (older) | =_p= suffix                 | =directory_queued_p=, =nebp=      |
   | Boolean predicates (newer) | =is_= / =has_= or descriptive | =converged=, =already_matched=    |
+
+  - Name what a variable or parameter holds, not just the role it plays.
+    For example, in a sampler that perturbs an ASE =Atoms= object, call
+    the starting structure =initial_structure=, not =seed=, which could
+    mean a random-number seed. Likewise, open a public function's
+    docstring by describing what it takes and produces in domain terms.
+    Introduce terms such as parent and child later, if they help explain
+    how the sampler generates new structures.
+  - Name a function for what the caller uses it to do. If callers use
+    its result, name what it computes or returns, not the checks it
+    performs along the way. Document errors in =Raises:=. Use
+    =validate_= or =assert_= in the name only when checking is the
+    function's sole purpose.
+
+  ,** Constants
+
+  Document named constants immediately above their definition with a
+  docstring-style =#= comment. Start with a short summary of what the
+  constant means. Add units and explain how the value affects behavior
+  where relevant. Give the source or rationale for the value when known.
+  A closely related group can share a comment if it explains each
+  constant's role. Do not restate the name or invent a rationale.
+
+  ,#+begin_src python
+  # Upper bound on the force magnitude of any atom at acceptance, in eV/angstrom.
+  _MAX_FORCE = 30.0
+  ,#+end_src
 
   ,** Strings
 
@@ -11456,6 +11495,13 @@ certain LLM logic when conditions are met.
 
   - Specific exception types; never bare =except:=.
   - =try/except= with =logger.warning()= or =logger.debug()= for graceful degradation.
+  - Keep an edge-case check only if it handles a plausible failure in
+    supported use or prevents a consequential error that would otherwise
+    go undetected. Do not repeat an earlier check or a documented API
+    guarantee. A theoretically possible failure is not enough. When the
+    reason is not apparent, explain how the failure arises and why the
+    response is appropriate. Do not silently retry an abnormal state
+    unless retrying can plausibly recover.
   - =# FIXME:= for known issues or upstream contributions pending (not =# TODO=).
   - =# pylint: disable=...= , =# pyright: ignore[...]= and =# type:
     ignore[...]= are *last resorts*. Prefer fixing the code --
@@ -11678,6 +11724,11 @@ certain LLM logic when conditions are met.
     helpers. Keep definitions needed at definition time (e.g., base
     classes, decorators, and defaults) before their use, and put the
     =if __name__ == '__main__':= block after all definitions.
+  - Keep the main algorithm at one level of abstraction. Extract a
+    suboperation when it has a purpose you can name and an outcome the
+    caller can use without reading its implementation. Keep decisions and
+    state changes that define the algorithm visible in the caller. Do not
+    split a function just to reduce its line count.
   - Declare variables close to where they are used, not at the top of a function.
   - Avoid large blocks of variable initialization separated from the logic that consumes them.
 
