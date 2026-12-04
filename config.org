@@ -8751,7 +8751,25 @@ I am not limited to one provider. Can mix and match and compare.
       :stream t
       :key (lambda () (nth 0 (process-lines "pass" "show" "internet/deepseekapi-work"))))
 
-    (gptel-make-openai-oauth "ChatGPT-work")
+    (require 'org-id)
+
+    ;; Codex uses the session-id header for prompt cache affinity. Reuse it
+    ;; within each chat: identical requests can miss without it, even with
+    ;; a stable prompt_cache_key in the request body.
+    (defvar-local yant/gptel-codex-session-id nil
+      "Codex cache affinity ID for this buffer.")
+
+    (defun yant/gptel-codex-headers (info)
+      "Return the normal Codex headers plus the request buffer's session ID."
+      (let ((headers (gptel--openai-oauth-header info))
+            (session-id
+             (with-current-buffer (plist-get info :buffer)
+               (or yant/gptel-codex-session-id
+                   (setq yant/gptel-codex-session-id (org-id-new 'none))))))
+        (append `("session-id" . ,session-id) headers)))
+
+    (gptel-make-openai-oauth "ChatGPT-work"
+      :header #'yant/gptel-codex-headers)
 
     ;; Default model
     (setopt gptel-backend (gptel-get-backend "ChatGPT-work"))
@@ -8762,8 +8780,8 @@ I am not limited to one provider. Can mix and match and compare.
       :after gptel
       :config
       (gptel-openrouter-make-backend "OpenRouter"
-  				   :key (nth 0 (process-lines "pass" "show" "shop/openrouter-api"))
-  				   :stream t))
+        :key (nth 0 (process-lines "pass" "show" "shop/openrouter-api"))
+        :stream t))
 
     (gptel-make-openai "Groq"               ;Any name you want
       :host "api.groq.com"
