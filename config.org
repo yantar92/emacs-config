@@ -8766,7 +8766,7 @@ I am not limited to one provider. Can mix and match and compare.
              (with-current-buffer (plist-get info :buffer)
                (or yant/gptel-codex-session-id
                    (setq yant/gptel-codex-session-id (org-id-new 'none))))))
-        (append `("session-id" . ,session-id) headers)))
+        (cons (cons "session-id" session-id) headers)))
 
     (gptel-make-openai-oauth "ChatGPT-work"
       :header #'yant/gptel-codex-headers)
