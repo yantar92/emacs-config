@@ -11362,7 +11362,8 @@ certain LLM logic when conditions are met.
   This includes private and nested functions, small helpers, and tests.
   A one-line docstring is enough when it states the full contract.
   Document preconditions, units, side effects, and exceptions when not
-  evident from the signature. Do not repeat types from annotations.
+  evident from the signature. Do not repeat types from a named function
+  signature in its docstring.
 
   Write the module docstring as an introduction, not as implementation
   commentary. Explain what the module does, what it works on or produces,
@@ -11396,6 +11397,20 @@ certain LLM logic when conditions are met.
   Keep its actual spelling in the signature and in =Args:= entry labels
   (e.g., =initial_structure:=). Use ordinary prose when referring to the
   domain object rather than to the argument itself.
+
+  Give each class or instance attribute its own =Attributes:= entry in
+  the class docstring, just as function parameters have =Args:= entries.
+  Include fields in dataclasses, =NamedTuple=, and =TypedDict=. Use
+  =name (type): description= with the declared name. Explain what the
+  value represents rather than restating the name or type. Include units,
+  array shape, or the meaning of =None= when relevant.
+
+  Identify a callable attribute as =Callable= or name its callback type.
+  Document its call contract as for a standalone function: give each
+  parameter its own =Args:= entry with its name, type, and meaning, and
+  use =Returns:=, =Yields:=, or =Raises:=
+  as applicable. Put these sections under the attribute, or in the
+  referenced callback type's docstring if it already defines the contract.
 
   ,** Logging
 
