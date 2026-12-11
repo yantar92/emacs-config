@@ -9387,11 +9387,12 @@ the oh-my-pi block includes them with =:noweb=.
   workflow instruction to the default coding-agent prompt.
 - =AGENTS.md= imports the static and current user profiles with the
   =@path= syntax, so they stay in sync with the gptel prompt.
-- =skills/programming/SKILL.md= and =skills/python/SKILL.md= expose the
-  coding workflows as user-level skills. The named workflow blocks under
-  General programming and Python coding are shared with gptel; the
-  oh-my-pi blocks add discovery metadata and native skill references.
-  Tangle this file to regenerate them.
+- =skills/programming/SKILL.md=, =skills/python/SKILL.md=, and
+  =skills/emacs-lisp/SKILL.md= expose the coding workflows as user-level
+  skills. The named workflow blocks under General programming, Python
+  coding, and Elisp coding are shared with gptel; the oh-my-pi blocks add
+  discovery metadata and native skill references. Tangle this file to
+  regenerate them.
 
 oh-my-pi does not evaluate Elisp, so the gptel-only dynamic pieces
 (current clock task, relevant Emacs buffers, model self-assessment) are
@@ -9490,7 +9491,7 @@ yant/gptel-user-profile-file and yant/gptel-user-profile-current-file.
 #+begin_src org :tangle ~/.omp/agent/skills/programming/SKILL.md :mkdirp yes :comments no :noweb yes
 ---
 name: programming
-description: Use when discussing, writing, reviewing, optimizing, or refactoring code. For Python, also load the python skill.
+description: Use when discussing, writing, reviewing, optimizing, or refactoring code. For Python or Emacs Lisp, also load the corresponding language skill.
 ---
 
 In oh-my-pi, use the confirmation gates below for explicit stepwise
@@ -9500,6 +9501,7 @@ and report the edits rather than pasting them into chat. Use oh-my-pi's
 diagram formats.
 
 For Python, read `skill://python` unless it is already loaded.
+For Emacs Lisp, read `skill://emacs-lisp` unless it is already loaded.
 
 <<workflow-programming>>
 #+end_src
@@ -9515,7 +9517,16 @@ Read `skill://programming` unless it is already loaded.
 <<workflow-python>>
 #+end_src
 
+#+begin_src org :tangle ~/.omp/agent/skills/emacs-lisp/SKILL.md :mkdirp yes :comments no :noweb yes
+---
+name: emacs-lisp
+description: Use when writing or reviewing Emacs Lisp code. Extends the programming skill.
+---
 
+Read `skill://programming` unless it is already loaded.
+
+<<workflow-elisp>>
+#+end_src
 
 *** Prevent Org headings in responses
 
@@ -11008,19 +11019,51 @@ certain LLM logic when conditions are met.
   - YAGNI (You Aren't Gonna Need It): Solve the current task. Do not
     write code for hypothetical future needs.
 
+  - Prefer existing mature libraries over writing from scratch. Look
+    first in the project, the standard library, and existing dependencies.
+    Add a dependency only when it is a better fit than maintaining the
+    equivalent code.
+
+  - Prefer maintainability and readability over performance. Avoid
+    unnecessary work, but profile before making the code harder to read
+    for speed. Optimize measured bottlenecks.
+
   - Use descriptive variable names. Names should convey meaning
-    clearly. Avoid single-letter or abbreviated names except for
-    loop counters and well-known conventions (e.g., i, j, x, y).
+    clearly. Name collections in the plural and single items in the
+    singular; name a point in time with -at or -time. Avoid
+    single-letter or abbreviated names except for loop counters and
+    well-known conventions (e.g., i, j, x, y).
 
   - No magic constants. Give every literal value a named constant
     with a descriptive name, unless the value is truly
     self-documenting in context (e.g., 0, 1, -1 as sentinels or
     standard mathematical constants).
+  - Avoid state that duplicates other state or platform bookkeeping.
+    Derive what the data already determines, and ask the platform for
+    what it tracks (timers, processes, windows) rather than keeping
+    parallel copies that can drift.
 
-  - Order definitions from high-level behavior to implementation details.
-    Put entry points and the main workflow before the private helpers
-    they call, so readers can follow the workflow without reading each
-    helper first. Keep dependencies earlier when the language requires it.
+  Code organization
+  - Put a script's entry point or a library's primary public operations
+    before their private helpers. Keep dependencies earlier only when
+    needed at definition time.
+  - Keep the main algorithm at one level of abstraction. Extract a
+    suboperation when it has a purpose you can name and an outcome the
+    caller can use without reading its implementation. Keep the
+    algorithm's decisions and state changes visible in the caller.
+    Do not split a function just to reduce its line count.
+  - Give each helper one job. Do not both compute a result and perform
+    a side effect such as displaying or recording it; keep the side
+    effect in the caller so its conditions stay visible.
+  - Define local variables close to their first use. Avoid large
+    initialization blocks separated from the logic that uses them.
+  - Minimize mutable global state. Keep state local to its owner and
+    pass it explicitly to functions and callbacks. When independent
+    entry points need to find the same state, keep one reference to
+    it and group state with the same lifetime under that owner.
+  - Place a private module-level variable or constant used by only
+    one function immediately before that function. Group definitions
+    at the top only when multiple functions share them.
 
   Checks and contracts
   - Validate and normalize external input once at the boundary where it
@@ -11031,6 +11074,10 @@ certain LLM logic when conditions are met.
     API guarantees and internal function contracts expressed in
     docstrings and type declarations. Do not add runtime type or value
     checks to verify those contracts again.
+  - Confirm the behavior of a library you depend on when the details
+    matter, such as ordering, state after an event, or the shape of a
+    returned value. Test the edge you rely on; its manual and source
+    are authoritative.
 
   Landscape assessment
   Before making changes, evaluate the impact on adjacent systems.
@@ -11049,10 +11096,29 @@ certain LLM logic when conditions are met.
   3. Integration instructions (what to do, where to place,
      what depends on it)
 
+  License headers
+  Follow the project's copyright and license header convention in new
+  source files. Keep required first lines, such as a shebang or a
+  language-specific file declaration, in place. Use the project's
+  license and confirmed copyright information; do not guess either.
+
   Documentation
-  When you change code, also update the corresponding
-  documentation and README files. Code and its documentation
-  must stay in sync.
+  - Document every function, constant, and global variable at its
+    definition, including private and nested functions and tests. Use
+    a docstring where the language supports one for that definition;
+    otherwise put a comment immediately above it.
+  - State what the function does or what the value means. A one-line
+    summary is enough when it covers the contract. Document non-obvious
+    preconditions, units, side effects, and errors. For a constant,
+    explain how it affects behavior and give its source or rationale
+    when known. A shared comment for related definitions must explain
+    each one's role.
+  - Introduce a module before its implementation: what it does, what
+    it works on or produces, and how its main operations fit together.
+  - For a non-obvious data structure, show one concrete example rather
+    than describing every field in prose.
+  - Keep the corresponding documentation and README files in sync
+    with code changes.
 
   Comments
   Do not write comments in code that explain how the new version
@@ -11133,6 +11199,9 @@ certain LLM logic when conditions are met.
   - Variable holding a single function ends in -function.
   - Variable holding a hook/list of functions ends in -hook or
     -functions.
+  - Name variables holding buffers with a -buffer suffix and those
+    holding directory names with a -directory suffix. Use buffer or
+    directory alone when no qualifier is needed.
   - Do not alias Emacs primitives; use standard names directly.
   - If a compatibility alias is needed, prefix it with the package
     name.
@@ -11164,7 +11233,11 @@ certain LLM logic when conditions are met.
   - Document what each value means in the docstring.
 
   Docstrings (D.6):
-  - Every defun, defvar, defcustom must have a docstring.
+  - Use the native docstring slot in definitions such as defun, defvar,
+    defconst, and defcustom.
+  - Document each cl-defstruct slot with its own :documentation string.
+    Use the struct docstring to describe the type as a whole; put
+    field meanings, units, and the meaning of nil on the slots.
   - First line is a standalone sentence summarizing purpose.
     - For functions: imperative mood, starts with capital, ends with
       period. ("Return the cons of A and B." not "Returns the cons...")
@@ -11195,6 +11268,9 @@ certain LLM logic when conditions are met.
   - No whitespace-only changes.
   - Default file coding system is UTF-8.
   - Default indentation parameters (use Emacs defaults).
+  - For custom buffers, inherit existing faces (mode-line, font-lock-*,
+    shadow) instead of hard-coding colors, so output follows the
+    user's theme.
   - Do not use next-line, previous-line, beginning-of-buffer,
     end-of-buffer, replace-string, replace-regexp, insert-file,
     insert-buffer in non-interactive code.
@@ -11301,39 +11377,13 @@ certain LLM logic when conditions are met.
 
   ,** File structure
 
-  Every =.py= file follows this layout:
-
-  ,#+begin_src python
-  # MIT License
-  # Copyright (c) ...
-  # ...
-  # SOFTWARE.
-
-  """Introduce the module before the reader looks at the implementation."""
-
-  import logging
-  logger = logging.getLogger(__name__)
-
-  # Imports: 3 groups, alphabetically ordered, separated by blank lines
-  import os
-  from pathlib import Path
-
-  import numpy as np
-
-  from matrifflow.common import groupby_cmp
-  from matrifflow.pymatgen.core.structure import MRFStructure
-  ,#+end_src
-
+  - After the file header, place the module docstring, then imports.
+  - Group imports in this order: standard library, third-party,
+    project. Sort each group alphabetically and separate groups with
+    blank lines.
+  - If the module logs messages, define =logger = logging.getLogger(__name__)=
+    after the imports.
   - =__init__.py= files are minimal -- usually just a docstring. No re-exports.
-
-  WRONG:
-  ,#+begin_src python
-  '''Helper functions for XYZ.'''
-
-  import numpy as np
-
-  def do_stuff(x): ...
-  ,#+end_src
 
   ,** Type annotations
 
@@ -11372,18 +11422,8 @@ certain LLM logic when conditions are met.
 
   ,** Docstrings (Google style)
 
-  Every module, class, function, and method must have a docstring.
-  This includes private and nested functions, small helpers, and tests.
-  A one-line docstring is enough when it states the full contract.
-  Document preconditions, units, side effects, and exceptions when not
-  evident from the signature. Do not repeat types from a named function
-  signature in its docstring.
-
-  Write the module docstring as an introduction, not as implementation
-  commentary. Explain what the module does, what it works on or produces,
-  and the main idea that makes its operations fit together. Put this
-  overview before algorithm details. Explain any details in terms the
-  introduction has already established.
+  Use docstrings for modules, classes, functions, and methods. Do not
+  repeat types from a named function signature in its docstring.
 
   WRONG:
   ,#+begin_src python
@@ -11465,14 +11505,10 @@ certain LLM logic when conditions are met.
     =validate_= or =assert_= in the name only when checking is the
     function's sole purpose.
 
-  ,** Constants
+  ,** Constants and module globals
 
-  Document named constants immediately above their definition with a
-  docstring-style =#= comment. Start with a short summary of what the
-  constant means. Add units and explain how the value affects behavior
-  where relevant. Give the source or rationale for the value when known.
-  A closely related group can share a comment if it explains each
-  constant's role. Do not restate the name or invent a rationale.
+  Use =#= comments immediately above their assignments; Python does
+  not attach a docstring to an assignment.
 
   ,#+begin_src python
   # Upper bound on the force magnitude of any atom at acceptance, in eV/angstrom.
@@ -11766,18 +11802,9 @@ certain LLM logic when conditions are met.
 
   ,** Code organization
 
-  - In a script, define =main()= before its implementation helpers. In a
-    library module, put the primary public operations before their private
-    helpers. Keep definitions needed at definition time (e.g., base
-    classes, decorators, and defaults) before their use, and put the
-    =if __name__ == '__main__':= block after all definitions.
-  - Keep the main algorithm at one level of abstraction. Extract a
-    suboperation when it has a purpose you can name and an outcome the
-    caller can use without reading its implementation. Keep decisions and
-    state changes that define the algorithm visible in the caller. Do not
-    split a function just to reduce its line count.
-  - Declare variables close to where they are used, not at the top of a function.
-  - Avoid large blocks of variable initialization separated from the logic that consumes them.
+  Base classes, decorators, and default values must be available when
+  their definitions are evaluated. Put the =if __name__ == '__main__':=
+  block after all definitions.
 
   ,** Comments
 
@@ -11816,33 +11843,16 @@ certain LLM logic when conditions are met.
           ...
   ,#+end_src
 
-  ,** Design principles
+  ,** Dependencies and tooling
 
-  1. *Prefer existing mature libraries over writing from scratch.*
-  2. *When working with VASP or materials science data, use matrifflow over raw pymatgen.*
-  3. *Maintainability and readability over performance.* Optimize bottlenecks after profiling, not prematurely. When performance matters, use caching and mature libraries rather than hand-optimized code.
-  4. Python >=3.10 target (PEP 604 unions, PEP 585 generics, walrus operator).
-  5. =pyproject.toml= with setuptools backend, =uv= for dependency locking.
-  6. =pylint= configured with =source-roots=['./src']= in =pyproject.toml=.
-  7. *Testing:* use pytest for projects. Less critical for one-off scripts, but valuable when the script will be reused or maintained.
-
-  WRONG:
-  ,#+begin_src python
-  def find_last_number(path):
-      """Find the last numbered subdirectory."""
-      nums = []
-      for d in path.iterdir():
-          if d.is_dir() and d.name.isdigit():
-              nums.append(int(d.name))
-      return max(nums) if nums else None
-  ,#+end_src
-
-  CORRECT:
-  ,#+begin_src python
-  from monty.os.path import zpath, find_exts
-  from monty.io import zopen
-  # Use monty's existing utilities for common file operations
-  ,#+end_src
+  - When working with VASP or materials science data, use matrifflow
+    over raw pymatgen.
+  - Target Python 3.10 or later (PEP 604 unions, PEP 585 generics,
+    walrus operator).
+  - Use =pyproject.toml= with the setuptools backend and =uv= for
+    dependency locking.
+  - Configure =pylint= with =source-roots=['./src']= in =pyproject.toml=.
+  - Use pytest for projects and scripts that will be reused or maintained.
 
 #+end_src
 
