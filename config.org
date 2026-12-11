@@ -11061,6 +11061,20 @@ certain LLM logic when conditions are met.
   focused on what the code does now -- its purpose, behavior, or
   non-obvious choices -- not on history.
 
+  Backwards compatibility
+  Judge compatibility against what others depend on, not against the
+  previous iteration of your own work.
+
+  - Uncommitted code: no compatibility.  You are revising the same
+    unpublished draft.  Rename, delete, and restructure freely, and
+    migrate every caller in the same edit.  Do not keep aliases,
+    shims, deprecated branches, or fallbacks to preserve an interface
+    that exists only in the working tree.
+  - Committed code that was never part of a release: ask the user.
+    Rewriting it is often right, but someone may already track it.
+  - Released code, or code other modules depend on: preserve the
+    interface, or ask the user before breaking it.
+
   Code review / analysis
 
   Code Review / Analysis: [task name]
