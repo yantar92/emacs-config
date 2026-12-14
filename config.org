@@ -7610,6 +7610,41 @@ in message body.")
   (add-hook 'notmuch-mua-send-hook #'notmuch-mua-attachment-check))
 #+end_src
 
+***** Remind me to attach ICS file when the subject contains [EVENT]
+:PROPERTIES:
+:ID:       e2d976e5-2747-4243-adfc-1915061deaf3
+:END:
+
+I forgot to attach =.ics= to OrgMeetup email more than once.
+So, let's automate the check.
+
+#+begin_src emacs-lisp
+(use-package notmuch
+  :if init-flag
+  :defer t
+  :config
+  (defun yant/notmuch-mua-ics-attached-p ()
+    "Return non-nil when the message has an ICS/calendar attachment."
+    (save-excursion
+      (goto-char (point-min))
+      (let ((case-fold-search t))
+	(re-search-forward
+	 "^[ \t]*<#part[^>\n]*\\(?:text/calendar\\|name=\"[^\"]*\\.ics\"\\|filename=\"[^\"]*\\.ics\"\\)"
+	 nil t))))
+
+  (defun yant/notmuch-mua-event-ics-reminder ()
+    "Remind to attach ICS file when the subject contains [EVENT]."
+    (let ((case-fold-search t)
+	  (subject (message-fetch-field "subject")))
+      (when (and subject
+		 (string-match-p "\\[EVENT\\]" subject)
+		 (not (yant/notmuch-mua-ics-attached-p)))
+	(unless (yes-or-no-p "Subject has [EVENT], but no ICS file is attached. Send anyway? ")
+	  (error "Forgot to attach ICS file")))))
+
+  (add-hook 'notmuch-mua-send-hook #'yant/notmuch-mua-event-ics-reminder))
+#+end_src
+
 ***** Remind me to cut the auto-cited thread below email when replying to org-mode list
 :PROPERTIES:
 :ID:       ba5c411c-3c3e-4ffd-be1e-f77c5bdd0ce1
