@@ -8320,7 +8320,7 @@ merged together with [[id:0e3c7484-a453-44f8-b826-6f83e893455d][Custom title for
 :PROPERTIES:
 :ID:       6211904f-0abd-46de-b56c-62bfaf76849e
 :END:
-
+ #irc
 #+begin_src emacs-lisp
   (use-package erc-hl-nicks
     :if init-flag
