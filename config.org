@@ -9658,6 +9658,11 @@ Write only from the approved contract.
   that are unclear, nonstandard, or inconsistent with the field.
 - Introduce an internal term or identifier before relying on it.
 - Keep necessary conditions and uncertainty attached to their claims.
+- Give parallel items their own list item, table row, or sentence when
+  each carries its own qualifier: a default, value, condition, scope,
+  or exception. Do not chain such items into one running sentence or
+  collect their differing qualifiers into a shared trailing clause; a
+  qualifier must read as belonging to exactly one item.
 - Include procedural detail only when the reader needs to act on it.
 - Use examples to clarify the main point; omit them if they must carry
   weight the main point should carry.
@@ -9681,6 +9686,9 @@ Trace each paragraph to approved claims and its section job. Check:
 - Does a sentence broaden or narrow a claim, especially with "all",
   "only", or an exhaustive list?
 - Is a condition or exception still attached to the claim it qualifies?
+- Does a sentence or paragraph chain parallel items whose qualifiers
+  differ, leaving defaults, conditions, or scopes to be distributed
+  back onto the items by the reader?
 - Does an evaluative phrase hide the actual criterion?
 - Does the text imply prior reading, a term, or an object not
   established by the reading context?
@@ -11365,6 +11373,11 @@ certain LLM logic when conditions are met.
   - Place a private module-level variable or constant used by only
     one function immediately before that function. Group definitions
     at the top only when multiple functions share them.
+  - Read top to bottom. At each block, ask what the reader must already
+    know to understand the decision being made. Introduce that contract
+    before or at its first consequential use. Keep outcomes and failure
+    guarantees visible; defer mechanics only when the reader can
+    continue without them.
 
   Checks and contracts
   - Validate and normalize external input once at the boundary where it
