@@ -11435,6 +11435,27 @@ certain LLM logic when conditions are met.
     returned value. Test the edge you rely on; its manual and source
     are authoritative.
 
+  Test categories
+  Distinguish two categories so the user can focus review on tests
+  that reflect deliberate human choices:
+  - Human-requested: tests a human wrote or explicitly requested,
+    even if an LLM wrote the code. Flag any breakage for the user.
+    Before changing or removing such a test, explain what behavior
+    it protects and why the test, rather than the implementation,
+    should change.
+  - LLM-generated: tests an LLM added on its own initiative. Give a
+    brief reason for changing or removing them, but use your own
+    judgment.
+
+  Keep the two categories in separate files where practical.
+  Otherwise, group them under clearly labeled sections in the same
+  file. When a test changes category, move it to the matching file
+  or section.
+
+  If an LLM-generated test protects behavior you think should remain
+  stable, explain why and ask the user whether to classify the test
+  as human-requested. Reclassify it only after explicit confirmation.
+
   Landscape assessment
   Before making changes, evaluate the impact on adjacent systems.
   Changes in one place must not break logic elsewhere.
