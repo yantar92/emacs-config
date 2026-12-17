@@ -9592,6 +9592,24 @@ a citation silently.
   they obstruct the reader's task. Confirm substantive cuts, additions,
   and reorganizations.
 
+## Documentation layers
+
+For reference documentation, separate overview text from API reference:
+
+- Overview (README, page introduction): purpose, when to use the
+  component, a minimal runnable example, dependencies, state locations,
+  and commands.
+- API reference (docstrings, signatures, reference pages): parameter and
+  return contracts, callback calling conventions, validation rules, and
+  error behavior.
+
+Do not restate an API contract in the overview. If a detail answers "how
+exactly do I define what I pass?", keep it with that API. State only
+caveats the documented component imposes. Operational advice specific to
+an external tool or platform belongs in the integration API or linked
+external documentation unless the reader must know it before using the
+primary feature.
+
 ## Workflow
 
 ### 1. Read and extract candidate content
@@ -9638,13 +9656,21 @@ Give each section or paragraph one job and assign it approved claims.
 Represent independent capabilities or ideas as independent sections;
 placement must not imply a dependency that does not exist.
 
+Splitting a dense paragraph is not a cut. Before splitting, remove
+claims the reader does not need for the task's mode, then split the
+remainder.
+
 Headings state the section's subject or reader-visible result concretely.
 Match the genre: a reference heading may use a technical term or
 identifier; an explanatory heading should state what the reader learns.
 Do not use a generic heading that hides the section's content.
 
 If examples do not form a complete set, present them as examples, not
-as a feature list. Do not let an illustrative subset imply a limit.
+as a feature list. Do not let an illustrative subset imply a limit. In
+examples and tutorials, let runnable code and short inline comments
+carry the sequence of calls; use prose for overall behavior,
+preconditions, and consequences, not a sentence-by-sentence replay of
+the example.
 
 ### 4. Draft
 
@@ -9656,6 +9682,15 @@ Write only from the approved contract.
   Preserve terms the author uses when they are precise and established;
   do not replace them with generic synonyms. Replace or define terms
   that are unclear, nonstandard, or inconsistent with the field.
+- Speak concretely: use actual identifiers or names instead of role
+  shorthand such as "hooks", "probes", or "callbacks" unless the text
+  defines that term. Replace ambiguous "there" and "this" with the object
+  or behavior they refer to. Name an object for what it is; do not use a
+  directory name as shorthand for the values it contains.
+- When the author renames or rewrites a term in supplied text, treat that
+  term as authoritative. Propagate it through dependent examples, code,
+  fixtures, and docstrings, or flag the mismatch. Do not silently restore
+  the previous term to match existing code.
 - Introduce an internal term or identifier before relying on it.
 - Keep necessary conditions and uncertainty attached to their claims.
 - Give parallel items their own list item, table row, or sentence when
@@ -9693,6 +9728,13 @@ Trace each paragraph to approved claims and its section job. Check:
 - Does the text imply prior reading, a term, or an object not
   established by the reading context?
 - Is every internal term or identifier introduced before use?
+- Does the wording use concrete identifiers and names rather than role
+  shorthand or ambiguous pronouns?
+- Can the paragraph drop sentences whose content already appears in a
+  signature, docstring, or example?
+- Does every paragraph have one job, and could it be removed without
+  losing the main point or a required action?
+- Is each detail in the right layer: overview or API reference?
 - Does a citation support the exact claim, and were any added sources
   actually checked?
 - Does a heading or nearby section imply the wrong scope?
