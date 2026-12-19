@@ -9672,12 +9672,20 @@ carry the sequence of calls; use prose for overall behavior,
 preconditions, and consequences, not a sentence-by-sentence replay of
 the example.
 
+Keep examples illustrative: include only the detail needed for their
+point, omit exhaustive edge cases, defensive handling, and incidental
+detail, and prefer a familiar concrete case over an invented one.
+Present the central item first, then the supporting pieces it relies
+on.
+
 ### 4. Draft
 
 Write only from the approved contract.
 
 - Lead with the claim the reader needs. State concrete criteria instead
   of evaluative labels such as "worth checking" or "robust".
+- Open with the general claim. Defer subset conditions, mechanisms, and
+  specialized terms until the reader needs them.
 - Prefer the terminology, register, and wording habits of the author.
   Preserve terms the author uses when they are precise and established;
   do not replace them with generic synonyms. Replace or define terms
@@ -9686,7 +9694,9 @@ Write only from the approved contract.
   shorthand such as "hooks", "probes", or "callbacks" unless the text
   defines that term. Replace ambiguous "there" and "this" with the object
   or behavior they refer to. Name an object for what it is; do not use a
-  directory name as shorthand for the values it contains.
+  directory name as shorthand for the values it contains. Prefer plain
+  verbs over nominalizations or compressed shorthand; local wording
+  should stand on its own without relying on an earlier definition.
 - When the author renames or rewrites a term in supplied text, treat that
   term as authoritative. Propagate it through dependent examples, code,
   fixtures, and docstrings, or flag the mismatch. Do not silently restore
@@ -9699,6 +9709,9 @@ Write only from the approved contract.
   collect their differing qualifiers into a shared trailing clause; a
   qualifier must read as belonging to exactly one item.
 - Include procedural detail only when the reader needs to act on it.
+- Describe a capability by the condition or goal it serves, not by one
+  motivating scenario. Do not make a general capability sound like a
+  workaround for a single case.
 - Use examples to clarify the main point; omit them if they must carry
   weight the main point should carry.
 - Match what the text can presuppose. Do not imply the reader has read
