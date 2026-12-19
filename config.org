@@ -10099,8 +10099,8 @@ gets much easier - can override functions, add more small things, etc.
 
     For each finding, use this structure internally:
     1. PREMISE: What is the patch supposed to do? What does the surrounding code assume?
-    2. TRACE: Walk through the changed code path. What happens on nil input? On empty
-       buffer? In a narrowed buffer? With argument edge cases?
+    2. TRACE: Follow the changed path from a real caller. Compare the
+       result and buffer state with what the patch promises.
     3. CONTEXT: Skim the whole file around the change. Are there nearby
        functions or variables that interact with this change in ways
        the diff doesn't show?
@@ -10224,16 +10224,18 @@ gets much easier - can override functions, add more small things, etc.
     - [ ] Buffer/window state: Does the code leave buffers modified, windows
           reconfigured, or point moved unexpectedly? Uses with-current-buffer
           where needed?
-    - [ ] Regexp correctness: Are regexps anchored enough? Do they handle edge
-          cases (trailing whitespace, empty matches, case sensitivity)?
+    - [ ] Regexp correctness: Does the regexp match the intended Org syntax?
     - [ ] Hooks and performance: If the change affects font-lock, a hook, or a
           frequently-called function, could it degrade performance in large
           Org buffers?
     - [ ] Backward compatibility: Could this break existing user configs or
           third-party packages? Check: defcustom default changed? Function
           signature changed? Behavior in a commonly-called function altered?
-    - [ ] Error handling: Meaningful errors signaled? Errors silently swallowed
-          with condition-case without proper handling?
+    - [ ] Aim for zero custom boundary checks and special cases. Prefer
+          Emacs primitives and their standard errors. Request extra handling
+          only for a problem seen in tests or use, or to prevent a silent
+          violation of the contract. Accept any outcome that satisfies
+          the contract.
     - [ ] Macro hygiene: If a macro is defined or modified, are gensym issues
           handled? Are variables properly captured?
     - [ ] Supported Emacs versions: Works with the last three stable releases?
@@ -10390,7 +10392,7 @@ gets much easier - can override functions, add more small things, etc.
     CRITICAL = data loss, security issue, makes Org unusable
     MODERATE = breaks a documented feature, introduces a real bug,
                or violates a firm convention
-    MINOR = style nit, missing docstring edge case, suboptimal naming
+    MINOR = style nit, missing argument documentation, suboptimal naming
 
     ### 4. What I cannot verify
     List things you cannot check without executing the code or accessing
@@ -10460,12 +10462,14 @@ Review part is still worth experimenting with though:
 
   ## 2. Look for
 
-  1. **Bug:** wrong result, crash, missed edge case (empty, zero, last item,
-     rounding, time zones), a caller broken by the change, a fix applied in one
-     caller while the shared function stays broken.
-  2. **Risk:** security holes (injection, weak randomness, secrets, missing
-     checks on input from users), data loss (errors swallowed, writes in the
-     wrong order, no transaction).
+  1. **Bug:** wrong result, crash in supported use, a caller broken by the
+     change, a fix in one caller while the shared function stays broken.
+     Aim for zero custom boundary checks and special cases. Prefer library
+     checks and standard errors. Request extra handling only for a problem
+     seen in tests or use, or to prevent a silent violation of the contract.
+     Accept any outcome that satisfies the contract.
+  2. **Risk:** security holes (injection, weak randomness, exposed secrets),
+     data loss (errors swallowed, writes in the wrong order, no transaction).
   3. **Scale:** fine for one user, wrong for many: check-then-write races, the
      same work done by every process, memory or lists that only grow, a query
      per item, O(n^2) on big input, per-process state that must be shared.
@@ -11334,6 +11338,23 @@ certain LLM logic when conditions are met.
 
 ***** General programming
 
+[2026-12-19 Sat]
+Recently, upon observing LLM-generated code, I keep noticing that I am
+not happy with the number of edge cases LLM is trying to cover (partly
+because of my instructions, partly as a general LLM trend). It feels
+"too many". Of course, handling edge cases is generally a good
+practice common for experienced programmers. However, LLM-generation
+feels like too much. I think I have a plausible explanation why. Edge
+cases are usually covering common problems software users or API
+consumers encounter. Special handling is needed when an advice or
+better error is needed to guide those users. On the other hand, most
+of commonly ignored edge cases are very rare or simply lead to
+standard error downstream that is either not worth the hassle
+considering or can be understood by the user without having to add
+special code. Moreover, well-designed code make probability to run
+into edge case less likely, which reduces the number of necessary edge
+cases further. The skill now reflects this vision.
+
 #+begin_src emacs-lisp :var workflow=workflow-programming[]
     (use-package gptel
       :config
@@ -11435,18 +11456,21 @@ certain LLM logic when conditions are met.
     continue without them.
 
   Checks and contracts
-  - Validate and normalize external input once at the boundary where it
-    enters the program, such as a CLI, file reader, or deserializer. Use
-    the parser or library's own validation when it already enforces the
-    required contract.
-  - Pass normalized values to the rest of the program. Trust documented
-    API guarantees and internal function contracts expressed in
-    docstrings and type declarations. Do not add runtime type or value
-    checks to verify those contracts again.
+  - In implementation and review, aim for zero custom boundary checks
+    and special cases. Design the API so the ordinary path covers the
+    supported inputs. Trust documented API and internal contracts.
+  - Use built-in checks, such as Python's argparse argument types and
+    choices. Let standard errors propagate rather than duplicating them.
+  - Wait for tests or actual use to reveal a problem before adding or
+    requesting special handling. For example, give callers guidance
+    when the original error leaves them stuck.
+  - The only reason to add a custom check in advance is to prevent a
+    silent contract violation. Identify the input and the promise at
+    risk. Leave unspecified behavior alone when the outcome still
+    satisfies every promise.
   - Confirm the behavior of a library you depend on when the details
     matter, such as ordering, state after an event, or the shape of a
-    returned value. Test the edge you rely on; its manual and source
-    are authoritative.
+    returned value. Consult its manual and source.
 
   Test categories
   Distinguish two categories so the user can focus review on tests
@@ -11678,6 +11702,11 @@ certain LLM logic when conditions are met.
   - Enable lexical binding for new code (;;; -*- lexical-binding: t;
     -*- on first line).
   - Use message, not princ, for echo area output.
+  - Let Emacs primitives signal their own errors. Aim for zero custom
+    boundary checks and special cases. Add or request a guard or
+    condition-case only for a problem seen in tests or use, or to
+    prevent a silent contract violation. Accept any result that meets
+    the contract.
   - Use error/signal, not message/throw/sleep-for/beep, to report
     errors.
   - interactive: don't compute default values in the interactive form;
@@ -11806,9 +11835,8 @@ certain LLM logic when conditions are met.
   - Trust Python APIs and internal function contracts stated in docstrings
     and annotations. Do not add =isinstance=, =assert=, or value guards
     just to enforce those contracts.
-  - An annotation does not validate raw input. At the external input
-    boundary, reuse parser validation and check only required constraints
-    the parser does not enforce.
+  - An annotation does not validate raw input. Use the parser's own
+    checks rather than adding guards to enforce annotations.
   - Fix annotations, stubs, or data flow to resolve type-checker errors.
     Use =typing.cast()= only when the type is already established but the
     checker cannot infer it. A cast does not validate data.
@@ -11870,8 +11898,7 @@ certain LLM logic when conditions are met.
   ,** Assertions
 
   Use =assert= in tests to express expected behavior. Do not add assertions
-  to enforce internal contracts or validate external input. Report invalid
-  external input with the parser's error or an explicit exception;
+  to enforce internal contracts or validate external input;
   =python -O= removes assertions.
 
   ,** Naming
@@ -11969,15 +11996,12 @@ certain LLM logic when conditions are met.
 
   ,** Error handling
 
-  - Specific exception types; never bare =except:=.
-  - =try/except= with =logger.warning()= or =logger.debug()= for graceful degradation.
-  - Keep an edge-case check only if it handles a plausible failure in
-    supported use or prevents a consequential error that would otherwise
-    go undetected. Do not repeat an earlier check or a documented API
-    guarantee. A theoretically possible failure is not enough. When the
-    reason is not apparent, explain how the failure arises and why the
-    response is appropriate. Do not silently retry an abnormal state
-    unless retrying can plausibly recover.
+  - Aim for zero custom checks and special cases, including at input
+    boundaries. Let exceptions propagate. Add or request handling only
+    for a problem seen in tests or use, or to prevent a silent contract
+    violation. Do not narrow the set of permitted results.
+  - Catch only specific exceptions when recovery is needed. Never use
+    bare =except:= or silently retry an unrecoverable failure.
   - =# FIXME:= for known issues or upstream contributions pending (not =# TODO=).
   - =# pylint: disable=...= , =# pyright: ignore[...]= and =# type:
     ignore[...]= are *last resorts*. Prefer fixing the code --
@@ -11998,28 +12022,17 @@ certain LLM logic when conditions are met.
 
   CORRECT:
   ,#+begin_src python
-  try:
-      parse(file)
-  except ValueError as e:
-      logger.debug('Failed to parse %s: %s', file, e)
-
-  # FIXME: empty files cause silent data loss
+  parse(file)
   ,#+end_src
 
   ,** External input and I/O
 
-  Use a direct guard at an external input boundary for a required
-  constraint the parser does not enforce. Do not preflight an I/O
-  operation to prove it will succeed; call the API and handle the
-  specific failure when recovery or a clearer error is needed.
+  Call the I/O operation directly by default. For a required file,
+  let the missing-file error propagate rather than returning a default.
 
   ,#+begin_src python
-  # File operations -- TOCTOU, EAFP is correct
-  try:
-      with open(path) as f:
-          data = f.read()
-  except FileNotFoundError:
-      data = None
+  with open(path) as f:
+      data = f.read()
   ,#+end_src
 
   ,** Keyword-only arguments
@@ -12111,14 +12124,11 @@ certain LLM logic when conditions are met.
   CORRECT:
   ,#+begin_src python
   parser = argparse.ArgumentParser()
-  parser.add_argument('--server', default=os.environ.get('SERVER'))
-  parser.add_argument('--queue', default=os.environ.get('QUEUE'))
-  parser.add_argument('--nodes', type=int, default=1)
+  server = os.environ.get('SERVER')
+  parser.add_argument('--server', default = server, required = not server)
+  parser.add_argument('--queue', default = os.environ.get('QUEUE'))
+  parser.add_argument('--nodes', type = int, default = 1)
   args = parser.parse_args()
-
-  if not args.server:
-      logger.warning('SERVER not set; see IMD Group bashrc')
-      sys.exit(1)
   ,#+end_src
 
   - TOML config files (=tomllib.load()=) for complex server/sbatch settings.
@@ -12376,7 +12386,7 @@ certain LLM logic when conditions are met.
 
   ,* Language-specific conventions
   Python code follows =python_skill= (Google docstrings, PEP 604 unions,
-  PEP 585 generics, keyword-only args, LBYL, SPDX header in place of the
+  PEP 585 generics, keyword-only args, built-in checks, SPDX header in place of the
   MIT block). For other languages, consult the relevant language skill.
 #+end_src
 
