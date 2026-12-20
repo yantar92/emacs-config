@@ -10271,8 +10271,8 @@ warns about ambiguous phrasing.
 #+end_src
 **** Voice input
 
-I am sometimes using voice input + local whisper.cpp call to recognize voice input.
-whisper works pretty well until I start talking specialized terms and abbreviations that
+I sometimes use local Whisper speech recognition for voice input.
+Whisper works pretty well until I start talking specialized terms and abbreviations that
 are relevant to the context of the discussion. Those need to be cleaned up.
 
 ****************** TODO Once there is a good media API, may better use it + chat context to improve accuracy for free
@@ -10282,7 +10282,7 @@ are relevant to the context of the discussion. Those need to be cleaned up.
   (use-package gptel
     :config
     (defun yant/gptel-cleanup-voice-recognition (callback fsm)
-      "Cleanup whisper.cpp output in current buffer.
+      "Clean up speech recognition output in the current buffer.
   Intended to be used in `gptel-prompt-transform-functions'."
       (let ((prompt (save-excursion
   		    (goto-char (point-max))
@@ -10293,15 +10293,15 @@ are relevant to the context of the discussion. Those need to be cleaned up.
   	(let ((gptel-use-tools nil))
   	  (gptel-request
                 (concat
-  	       "You will receive an output of whisper.cpp speech recognition.
-  The output might contain typical speech iregularities and irrelevant words.
+  	       "You will receive a speech recognition transcript.
+  The output might contain typical speech irregularities and irrelevant words.
   More importantly, the recognized text may contain some incorrectly recognized words,
   especially for abbreviations or special terminology.
   Cleanup the text, replacing unrecognized words with words that would be more suitable
   according to the current chat context and the overall meaning of the output text.
   Also, remove repetitions and spacer words.   DO NOT remove words like @keyword.
   Output the modified cleaned up text without answering it."
-  	       "\n\nHere is the output of whisper.cpp:\n"
+  	       "\n\nHere is the speech recognition transcript:\n"
                  prompt)
   	    :callback
   	    `(lambda (response inner-info)
@@ -22842,15 +22842,13 @@ project.
     :bind
     ("<f6>" . whisper-run)
     :config
-    ;; Use local custom whisper that runs on NPU
-    (setq whisper-install-whispercpp nil)
-    ;; (setq whisper-model "OpenVINO/whisper-large-v3-turbo-int8-ov")
-    (setq whisper-model "OpenVINO/whisper-large-v3-turbo-int4-ov")
+    (setq whisper-install-whispercpp nil
+          whisper-model "small.en")
     (defun whisper-command (input-file)
-      "Use OpenVINO GenAI on NPU via uv run."
-      `("uv" "run" ,(executable-find "whisper-openvino.py")
-        "--model" ,whisper-model
-        "--device" "NPU"
+      "Transcribe INPUT-FILE with faster-whisper via uv."
+      `("uv" "run" ,(expand-file-name "~/.local/bin/whisper-faster.py")
+        ,@(unless (equal whisper-model "small.en") `("--model" ,whisper-model))
+        ,@(when whisper-use-threads `("--threads" ,(number-to-string whisper-use-threads)))
         "--language" ,whisper-language
         ,@(when whisper-translate '("--translate"))
         "--file" ,input-file)))

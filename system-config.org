@@ -11286,133 +11286,305 @@ dev-util/intel-npu-driver ~amd64
   sudo gpasswd -a yantar92 render
 #+end_src
 
-*** Running Whisper on NPU
+*** Speech recognition with faster-whisper on CPU
 :PROPERTIES:
 :ID:       68a26bc5-28d4-4e81-9bba-1f8576e8de65
 :END:
 
-#+begin_src python :tangle /home/yantar92/.local/bin/whisper-openvino.py :mkdirp yes :shebang "#!/usr/bin/env python3"
-# /// script
-# dependencies = [
-#   "openvino-genai==2026.2.1.0",
-#   "soundfile",
-#   "numpy",
-#   "huggingface-hub",
-# ]
-# ///
-"""Bridge: whisper.el <-> OpenVINO GenAI on NPU/CPU.
+F6 in Emacs transcribes English with =small.en= by default. For language
+detection, non-English input, or translation, the default model is the
+multilingual =small=. Use =--model= to select a different CTranslate2 model.
 
-Usage (via uv run):
-    uv run whisper-openvino.py --model OpenVINO/whisper-large-v3-turbo-int8-ov --device NPU --language en --file audio.wav
+By default, =whisper-faster.py= prints plain text, as used by F6.
+For longer audio or video files, =--output-dir= writes a timestamped
+transcript (text and JSON) and subtitles (SRT and WebVTT).  Rerun with
+the same input and options to resume from checkpoints.  Use
+=--initial-prompt= to supply vocabulary specific to the recording.
 
-Accepts any audio format ffmpeg can read (m4a, mp3, opus, etc.).
-Non-16kHz-mono-WAV inputs are auto-converted via ffmpeg.
-"""
-import argparse
-import os
-import subprocess
-import sys
-import tempfile
+#+begin_src sh :tangle no
+uv run ~/.local/bin/whisper-faster.py --file dictation.wav
+uv run ~/.local/bin/whisper-faster.py --file recording.mkv --output-dir recording-transcript
+#+end_src
 
-import numpy as np
-import soundfile as sf
+#+begin_src python :tangle /home/yantar92/.local/bin/whisper-faster.py :mkdirp yes :shebang "#!/usr/bin/env python3"
+  # /// script
+  # requires-python = ">=3.11,<3.14"
+  # dependencies = ["faster-whisper==1.2.1", "soundfile", "numpy"]
+  # ///
+  """Transcribe speech to stdout or write timestamped transcripts and subtitles."""
 
+  import argparse
+  import hashlib
+  import html
+  import json
+  import subprocess
+  import textwrap
+  from collections.abc import Iterator
+  from contextlib import contextmanager
+  from fcntl import flock, LOCK_EX
+  from pathlib import Path
+  from tempfile import NamedTemporaryFile, TemporaryDirectory
+  from typing import TextIO, TypedDict
 
-def resolve_model(model: str) -> str:
-    """Return local path to model, downloading from HF if needed."""
-    if os.path.isdir(model):
-        return model
-    if "/" in model:
-        import huggingface_hub as hf_hub
-        path = hf_hub.snapshot_download(model)
-        print(f"Model cached at: {path}", file=sys.stderr)
-        return path
-    raise SystemExit(f"Model not found: {model}")
+  import numpy as np
+  import soundfile as sf
+  from faster_whisper import WhisperModel, __version__
+  from faster_whisper.transcribe import Segment
+  from faster_whisper.utils import format_timestamp
 
+  # CPU inference settings, also used to identify compatible checkpoints.
+  _DEFAULT_THREADS = 6
+  _COMPUTE_TYPE = 'int8'
+  _BEAM_SIZE = 5
 
-def _needs_conversion(filepath: str) -> bool:
-    """Return True if the file is not already 16kHz mono WAV."""
-    try:
-        info = sf.info(filepath)
-        return (info.samplerate != 16000
-                or info.channels != 1
-                or info.format != "WAV")
-    except Exception:
-        return True
+  # Checkpoint offsets count mono samples at 16 kHz. Update the version if
+  # normalization, chunk boundaries, or the checkpoint schema changes.
+  _SAMPLE_RATE = 16000
+  _CHECKPOINT_VERSION = 1
 
-
-def _convert_to_wav(input_file: str) -> str:
-    """Convert audio to 16kHz mono WAV via ffmpeg.
-
-    Returns path to a temporary WAV file. Caller is responsible for cleanup.
-    """
-    tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-    tmp.close()
-    try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", input_file,
-             "-ar", "16000", "-ac", "1", "-f", "wav", tmp.name],
-            check=True, capture_output=True, text=True
-        )
-    except subprocess.CalledProcessError as e:
-        os.unlink(tmp.name)
-        raise SystemExit(
-            f"ffmpeg conversion failed:\n{e.stderr}"
-        ) from e
-    except FileNotFoundError:
-        os.unlink(tmp.name)
-        raise SystemExit(
-            "ffmpeg not found. Install ffmpeg to handle non-WAV inputs."
-        )
-    return tmp.name
+  # Split chunks longer than 11 minutes near a quiet half-second.
+  _MAX_CHUNK_SECONDS = 660
+  _SPLIT_SEARCH_BEGIN_SECONDS = 585
+  _SPLIT_SEARCH_SECONDS = 30
+  _SPLIT_WINDOW_SAMPLES = _SAMPLE_RATE // 2
 
 
-def main() -> None:
-    p = argparse.ArgumentParser()
-    p.add_argument("--model", required=True,
-                   help="Local path or HuggingFace ID (e.g. OpenVINO/whisper-large-v3-turbo-int8-ov)")
-    p.add_argument("--file", required=True, help="Audio file (any format ffmpeg can read)")
-    p.add_argument("--device", default="NPU")
-    p.add_argument("--language", default="en")
-    p.add_argument("--translate", action="store_true")
-    p.add_argument("--threads", type=int)               # accepted, ignored
-    p.add_argument("--print-progress", action="store_true")  # accepted, ignored
-    args = p.parse_args()
+  class TranscriptSegment(TypedDict):
+      """JSON data for a segment on the recording timeline.
 
-    model_dir = resolve_model(args.model)
+      Attributes:
+          start: Absolute start time in seconds.
+          end: Absolute end time in seconds.
+          text: Transcribed text.
+          words: Triples of absolute start, absolute end, and recognized word.
+      """
 
-    # Auto-convert to 16kHz mono WAV if needed
-    tmp_wav = None
-    input_file = args.file
-    try:
-        if _needs_conversion(input_file):
-            print(f"Converting {input_file} to 16kHz mono WAV...", file=sys.stderr)
-            tmp_wav = _convert_to_wav(input_file)
-            input_file = tmp_wav
-
-        audio, sr = sf.read(input_file, dtype="float32")
-        if audio.ndim > 1:
-            audio = audio.mean(axis=1)
-    finally:
-        if tmp_wav:
-            os.unlink(tmp_wav)
-
-    import openvino_genai as ov_genai
-
-    pipe = ov_genai.WhisperPipeline(
-        model_dir, args.device, STATIC_PIPELINE=True
-    )
-    config = pipe.get_generation_config()
-    if args.language != "auto":
-        config.language = f"<|{args.language}|>"
-    config.task = "translate" if args.translate else "transcribe"
-
-    result = pipe.generate(audio.tolist(), config)
-    print(str(result))
+      start: float
+      end: float
+      text: str
+      words: list[tuple[float, float, str]]
 
 
-if __name__ == "__main__":
-    main()
+  def main() -> None:
+      """Run the selected transcription mode."""
+      parser = argparse.ArgumentParser(description=__doc__)
+      parser.add_argument('--file', type=Path, required=True, help='Input audio or video')
+      parser.add_argument('--output-dir', type=Path, help='Write transcripts and subtitles here')
+      parser.add_argument('--model', help='CTranslate2 model name, Hub ID, or local directory')
+      parser.add_argument('--language', default='en', help='Spoken language code, or auto')
+      parser.add_argument('--translate', action='store_true', help='Translate speech into English')
+      parser.add_argument('--initial-prompt', help='Optional context to guide recognition')
+      parser.add_argument('--threads', type=int, default=_DEFAULT_THREADS,
+                          help='CPU inference threads (default: %(default)s)')
+      args = parser.parse_args()
+      args.file = args.file.expanduser().resolve()
+      args.language = None if args.language.lower() == 'auto' else args.language.lower()
+      args.task = 'translate' if args.translate else 'transcribe'
+      if args.model is None:
+          args.model = 'small' if args.translate or args.language != 'en' else 'small.en'
+      args.decoding = dict(language=args.language, task=args.task, beam_size=_BEAM_SIZE,
+                           initial_prompt=args.initial_prompt)
+      if args.output_dir is None:
+          model = _load_model(args)
+          with _audio(args.file) as audio:
+              segments, _ = model.transcribe(audio.read(dtype='float32'), **args.decoding)
+          print(' '.join(segment.text.strip() for segment in segments if segment.text.strip()))
+      else:
+          _transcribe_to_directory(args, args.output_dir.expanduser())
+
+
+  def _load_model(args: argparse.Namespace) -> WhisperModel:
+      """Load the selected CPU model and reject incompatible language settings."""
+      model = WhisperModel(
+          args.model, device='cpu', compute_type=_COMPUTE_TYPE, cpu_threads=args.threads,
+      )
+      if (args.translate or args.language != 'en') and model.supported_languages == ['en']:
+          raise SystemExit(f'{args.model} is English-only; select a multilingual --model')
+      return model
+
+
+  def _transcribe_to_directory(args: argparse.Namespace, directory: Path) -> None:
+      """Resume matching chunks and write the four transcript files."""
+      checkpoints = directory / 'checkpoints'
+      checkpoints.mkdir(parents=True, exist_ok=True)
+      with (checkpoints / '.lock').open('a') as lock:
+          flock(lock, LOCK_EX)
+          _prepare_checkpoints(args, checkpoints)
+          with _audio(args.file) as audio:
+              segments = _transcribe_chunks(args, audio, checkpoints)
+          _write_transcripts(directory, segments)
+
+
+  @contextmanager
+  def _audio(source: Path) -> Iterator[sf.SoundFile]:
+      """Decode the first audio stream in SOURCE to a seekable 16 kHz mono file."""
+      with TemporaryDirectory(prefix='whisper-faster-') as tmp:
+          wav = Path(tmp) / 'audio.wav'
+          subprocess.run(
+              ['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', str(source),
+               '-map', '0:a:0', '-ac', '1', '-ar', str(_SAMPLE_RATE), '-c:a', 'pcm_s16le',
+               str(wav)],
+              check=True,
+          )
+          with sf.SoundFile(wav) as audio:
+              yield audio
+
+
+  def _prepare_checkpoints(args: argparse.Namespace, checkpoints: Path) -> None:
+      """Bind the checkpoint directory to the input bytes and decoding settings."""
+      with args.file.open('rb') as source:
+          input_sha256 = hashlib.file_digest(source, 'sha256').hexdigest()
+      manifest = {
+          'version': _CHECKPOINT_VERSION,
+          'input_sha256': input_sha256,
+          'model': args.model,
+          'language': args.language,
+          'task': args.task,
+          'initial_prompt': args.initial_prompt,
+          'cpu_threads': args.threads,
+          'compute_type': _COMPUTE_TYPE,
+          'beam_size': _BEAM_SIZE,
+          'faster_whisper': __version__,
+      }
+      manifest_file = checkpoints / 'manifest.json'
+      if manifest_file.exists():
+          with manifest_file.open(encoding='utf-8') as stream:
+              if json.load(stream) != manifest:
+                  raise SystemExit(f'Checkpoint settings differ in {checkpoints}; use a fresh directory')
+      elif next(checkpoints.glob('[0-9]*.json'), None) is not None:
+          raise SystemExit(f'Checkpoints in {checkpoints} have no manifest; use a fresh directory')
+      else:
+          with _atomic_output(manifest_file) as stream:
+              json.dump(manifest, stream, indent=2)
+              stream.write('\n')
+
+
+  def _transcribe_chunks(
+          args: argparse.Namespace,
+          audio: sf.SoundFile,
+          checkpoints: Path) -> list[TranscriptSegment]:
+      """Resume chunks from sample-indexed checkpoints, loading the model only if needed."""
+      segments: list[TranscriptSegment] = []
+      model = None
+      start = 0
+      while start < len(audio):
+          end = _chunk_end(audio, start)
+          checkpoint = checkpoints / f'{start:010d}.json'
+          if checkpoint.exists():
+              with checkpoint.open(encoding='utf-8') as stream:
+                  chunk = json.load(stream)
+          else:
+              if model is None:
+                  model = _load_model(args)
+              audio.seek(start)
+              recognized, _ = model.transcribe(
+                  audio.read(end - start, dtype='float32'),
+                  ,**args.decoding, vad_filter=True, word_timestamps=True,
+              )
+              chunk = [_timestamped_segment(segment, start / _SAMPLE_RATE) for segment in recognized]
+              _write_json(checkpoint, chunk)
+          segments.extend(chunk)
+          start = end
+      return segments
+
+
+  def _chunk_end(audio: sf.SoundFile, start: int) -> int:
+      """Return the next chunk boundary in samples."""
+      if len(audio) - start <= _MAX_CHUNK_SECONDS * _SAMPLE_RATE:
+          return len(audio)
+      search_start = start + _SPLIT_SEARCH_BEGIN_SECONDS * _SAMPLE_RATE
+      audio.seek(search_start)
+      samples = audio.read(_SPLIT_SEARCH_SECONDS * _SAMPLE_RATE, dtype='float32')
+      np.abs(samples, out=samples)
+      peaks = samples.reshape(-1, _SPLIT_WINDOW_SAMPLES).max(axis=1)
+      return search_start + int(peaks.argmin()) * _SPLIT_WINDOW_SAMPLES + _SPLIT_WINDOW_SAMPLES // 2
+
+
+  def _timestamped_segment(segment: Segment, offset: float) -> TranscriptSegment:
+      """Shift a recognized segment and its words by OFFSET seconds."""
+      return {
+          'start': float(segment.start + offset),
+          'end': float(segment.end + offset),
+          'text': segment.text.strip(),
+          'words': [
+              (float(word.start + offset), float(word.end + offset), word.word)
+              for word in segment.words or ()
+          ],
+      }
+
+
+  def _write_json(target: Path, segments: list[TranscriptSegment]) -> None:
+      """Store timestamped SEGMENTS in TARGET without exposing partial JSON."""
+      with _atomic_output(target) as stream:
+          json.dump(segments, stream, ensure_ascii=False)
+          stream.write('\n')
+
+
+  # Aim for two lines and at most six seconds per subtitle.
+  _LINE_WIDTH = 42
+  _CUE_SECONDS = 6
+  # Hold short sentences together unless the speaker pauses.
+  _SENTENCE_SECONDS = 1.5
+  _PAUSE_SECONDS = 0.6
+
+
+  def _write_transcripts(directory: Path, segments: list[TranscriptSegment]) -> None:
+      """Write JSON, timestamped plain text, and SRT and WebVTT subtitles."""
+      _write_json(directory / 'transcript.json', segments)
+      with (
+          _atomic_output(directory / 'transcript.txt') as transcript,
+          _atomic_output(directory / 'subtitles.srt') as srt,
+          _atomic_output(directory / 'subtitles.vtt') as vtt,
+      ):
+          vtt.write('WEBVTT\n\n')
+          for segment in segments:
+              start = format_timestamp(segment['start'], always_include_hours=True)
+              transcript.write(f"[{start}] {segment['text']}\n")
+          for cue, (begin, finish, text) in enumerate(_captions(segments), 1):
+              start = format_timestamp(begin, always_include_hours=True)
+              end = format_timestamp(finish, always_include_hours=True)
+              text = textwrap.fill(text.strip(), width=_LINE_WIDTH)
+              srt.write(f'{cue}\n{start.replace(".", ",")} --> {end.replace(".", ",")}\n{text}\n\n')
+              vtt.write(f'{start} --> {end}\n{html.escape(text, quote=False)}\n\n')
+
+
+  def _captions(segments: list[TranscriptSegment]) -> Iterator[tuple[float, float, str]]:
+      """Split at pauses and sentences, limiting cues to six seconds or two lines."""
+      text = ''
+      start = end = 0.0
+      for segment in segments:
+          for word_start, word_end, word in segment['words']:
+              if text and word_start > start and (
+                      word_start - end > _PAUSE_SECONDS or word_end - start > _CUE_SECONDS
+                      or (text.endswith(('.', '?', '!')) and word_start - start > _SENTENCE_SECONDS)
+                      or len(textwrap.wrap((text + word).strip(), width=_LINE_WIDTH)) > 2):
+                  yield start, min(end, word_start) if end > start else word_start, text
+                  text = ''
+              if not text:
+                  start = word_start
+              text += word
+              end = word_end
+      if text:
+          yield start, max(end, start + 0.001), text
+
+
+  @contextmanager
+  def _atomic_output(target: Path) -> Iterator[TextIO]:
+      """Publish TARGET only after its complete contents have been written."""
+      with NamedTemporaryFile(
+          mode='w', encoding='utf-8', dir=target.parent, prefix=f'.{target.name}.', delete=False,
+      ) as stream:
+          temp = Path(stream.name)
+          try:
+              yield stream
+              stream.close()
+              temp.replace(target)
+          finally:
+              temp.unlink(missing_ok=True)
+
+
+  if __name__ == '__main__':
+      main()
 #+end_src
 
 
