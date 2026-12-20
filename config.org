@@ -22853,6 +22853,75 @@ project.
         ,@(when whisper-translate '("--translate"))
         "--file" ,input-file)))
 #+end_src
+*** Correct speech recognition errors
+
+=M-x yant/whisper-correct= replaces speech recognition variants in the
+current buffer using [[file:data/whisper-vocabulary.json]].  Edit that
+file to change the rules.  F6 uses only =automatic= entries.
+
+#+begin_src emacs-lisp
+  (defvar yant/whisper-vocabulary-file
+    (expand-file-name "~/Git/emacs-config/data/whisper-vocabulary.json")
+    "JSON object mapping modes to preferred spellings and variants.")
+
+  (defun yant/whisper--rules (mode)
+    "Return (VARIANT . PREFERRED) rules for MODE from the vocabulary JSON."
+    (with-temp-buffer
+      (insert-file-contents yant/whisper-vocabulary-file)
+      (goto-char (point-min))
+      (let ((groups (gethash mode (json-parse-buffer :object-type 'hash-table
+                                                      :array-type 'list)))
+            (rules nil))
+        (when groups
+          (maphash (lambda (preferred variants)
+                     (dolist (variant variants)
+                       (push (cons (downcase variant) preferred) rules)))
+                   groups))
+        (sort rules (lambda (a b) (> (length (car a)) (length (car b))))))))
+
+  (defun yant/whisper--automatic (rules)
+    "Replace RULES in the current buffer, respecting word boundaries."
+    (when rules
+      (let ((case-fold-search t)
+            (case-replace nil)
+            (syntax (copy-syntax-table (standard-syntax-table))))
+        (modify-syntax-entry ?- "w" syntax)
+        (modify-syntax-entry ?_ "w" syntax)
+        (with-syntax-table syntax
+          (save-excursion
+            (goto-char (point-min))
+            (while (re-search-forward (regexp-opt (mapcar #'car rules) 'words) nil t)
+              (replace-match (cdr (assoc (downcase (match-string-no-properties 0))
+                                         rules))
+                             t t)))))))
+
+  (defun yant/whisper-correct (&optional automatic)
+    "Replace speech recognition variants using `yant/whisper-vocabulary-file'.
+  With AUTOMATIC non-nil, use only entries marked automatic.
+  Interactively, apply automatic entries and query each review entry with
+  `query-replace'."
+    (interactive)
+    (let ((case-fold-search t)
+          (case-replace nil)
+          (search-upper-case nil)
+          (syntax (copy-syntax-table (standard-syntax-table))))
+      (modify-syntax-entry ?- "w" syntax)
+      (modify-syntax-entry ?_ "w" syntax)
+      (with-syntax-table syntax
+        (yant/whisper--automatic (yant/whisper--rules "automatic"))
+        (unless automatic
+          (dolist (rule (yant/whisper--rules "review"))
+            (save-excursion
+              (goto-char (point-min))
+              (query-replace (car rule) (cdr rule) t (point-min) (point-max))))))))
+
+  (defun yant/whisper-correct-automatic ()
+    "Apply only automatic speech recognition corrections."
+    (yant/whisper-correct t))
+
+  (add-hook 'whisper-after-transcription-hook #'yant/whisper-correct-automatic)
+#+end_src
+
 *** Mark whisper-transcribed text with =@voice=
 
 This is to automatically mark the text for [[id:427218f8-103b-43a6-952d-1c3f8a49a4e8][LLM chat \\ gptel]]
