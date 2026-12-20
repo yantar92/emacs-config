@@ -12513,11 +12513,11 @@ A workflow to automatically transcribe and summarize meetups.
               'motives or identities. Omit unclear claims. No section labels or preamble.',
               text)
           title, _, body = draft.partition('\n')
-          if not body.strip():
+          if not body.strip() or len(title.split()) > 10:
               body = draft
-              title = generate('Give this passage a short plain title. Output only the title.',
-                               body).splitlines()[0]
-          title = title.strip(' #*')
+              title = generate('Write a short noun phrase naming the topic. No summary, '
+                               'preamble or markup. Return only the title.', body).splitlines()[0]
+          title = ' '.join(title.strip(' #*').split()[:10])
           titles.append(f'{time} {title}')
           notes.append(f'* {time} {title}\n' + ' '.join(body.split()))
       overview = generate(
