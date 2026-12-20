@@ -12560,8 +12560,8 @@ A workflow to automatically transcribe, correct and index meetups with chapter t
               'Avoid general terms like Emacs, discussion or development on their own. '
               'No Markdown, numbering or extra text.',
               text)
-          title_match = re.search(r'(?im)^\s*\**Title\**\s*:\s*\**\s*(.+)$', draft)
-          keywords_match = re.search(r'(?ims)^\s*\**Keywords?\**\s*:\s*\**\s*(.+)$', draft)
+          title_match = re.search(r'(?im)^\s*\**Title\**\s*:\s*\**\s*([^\n]+)$', draft)
+          keywords_match = re.search(r'(?im)^\s*\**Keywords?\**\s*:\s*\**\s*([^\n]+)$', draft)
           title = title_match.group(1).strip() if title_match else ''
           keywords = keywords_match.group(1).strip() if keywords_match else ''
           if not title or ';' in title:
