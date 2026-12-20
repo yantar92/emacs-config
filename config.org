@@ -410,6 +410,20 @@ scheme, I ended up using a light theme I prefer.
     (modus-themes-load-theme 'modus-operandi-tinted))
 #+end_src
 
+Avoid white background in the frames.
+
+#+name: get-frame-background
+#+begin_src emacs-lisp :eval yes :tangle no
+  (modus-themes-with-colors bg-main)
+#+end_src
+
+
+#+begin_src emacs-lisp :tangle ~/.emacs.d/early-init.el :noweb yes
+  (set-face-attribute 'default nil :height 170 :family "Source Code Pro" :background "<<get-frame-background()>>")
+  (setf (alist-get 'background-color default-frame-alist)
+        "<<get-frame-background()>>")
+#+end_src
+
 *** Fonts
 
 For the font, I prefer something that works fine with mixed code and
@@ -419,17 +433,6 @@ default everywhere.
 #+begin_src emacs-lisp
 (when init-flag
   (set-face-attribute 'default nil :height 170 :family "Source Code Pro"))
-#+end_src
-
-Avoid white background in the initial frame.
-
-#+name: get-frame-background
-#+begin_src emacs-lisp :eval yes :tangle no
-  (face-background 'default)
-#+end_src
-
-#+begin_src emacs-lisp :tangle ~/.emacs.d/early-init.el :noweb yes
-  (set-face-attribute 'default nil :height 170 :family "Source Code Pro" :background "<<get-frame-background()>>")
 #+end_src
 
 [2020-03-10 Tue] <<39a84dde-88d1-46e8-86d0-28fb8f72f30c>>
@@ -15843,6 +15846,7 @@ CLOSED: [2020-08-11 Tue 22:10]
 :PROPERTIES:
 :ID:       ff70b03f-3876-4b2b-9aab-c3209bd31cb8
 :END:
+
 #+begin_src emacs-lisp
   (require 'org-agenda)
   (setq org-agenda-skip-scheduled-delay-if-deadline t)
