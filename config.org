@@ -23371,6 +23371,17 @@ See [[id:bfac7772-dd28-4a77-b1d8-3dddf66c2783][Running Kokoro TTS (server) on CP
     (add-hook 'tts-preprocessing-functions #'yant/tts-merge-lines))
 #+end_src
 
+** Buffer translation
+
+#+begin_src emacs-lisp
+  (use-package translate-overlay
+    :straight (translate-overlay :type git :local-repo "~/Git/translate-overlay")
+    :bind ("C-c T" . translate-overlay-buffer)
+    :custom
+    (translate-overlay-backend #'translate-overlay-trans-backend)
+    (translate-overlay-target-language "en"))
+#+end_src
+
 ** Sensitive info :NOEXPORT:
 :PROPERTIES:
 :ID:       83801f6a-daf5-4738-a15e-2d20c2b4551c
